@@ -3,4 +3,8 @@ A machine learning-based underwater debris detection system integrating CNN-base
 
 # Requirements
 In order to run the file, you need to have the necessary libraries in order to run the needed website: 
-1. 
+1. ultralytics
+2. gradio
+3. opencv-python-headless
+4. pandas
+5. numpy
