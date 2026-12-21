@@ -4,18 +4,32 @@ import pandas as pd
 import cv2
 from pathlib import Path
 
-# Load trained model
+# --------------------------------
+# LOAD TRAINED YOLO MODEL
+# --------------------------------
+
 BASE_DIR = Path(__file__).resolve().parent
+
 model = YOLO(str(BASE_DIR / "best.pt"))
 
 
-# Image Enhancement
+# --------------------------------
+# IMAGE ENHANCEMENT
+# --------------------------------
+
 def enhance_image(image):
 
-    img = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+    # Convert RGB to BGR
+    img = cv2.cvtColor(
+        image,
+        cv2.COLOR_RGB2BGR
+    )
 
-    # CLAHE
-    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+    # Apply CLAHE
+    lab = cv2.cvtColor(
+        img,
+        cv2.COLOR_BGR2LAB
+    )
 
     l, a, b = cv2.split(lab)
 
@@ -35,7 +49,7 @@ def enhance_image(image):
         cv2.COLOR_LAB2BGR
     )
 
-    # Unsharp Masking
+    # Apply Unsharp Masking
     blurred = cv2.GaussianBlur(
         clahe_img,
         (0, 0),
@@ -50,83 +64,115 @@ def enhance_image(image):
         0
     )
 
-    return cv2.cvtColor(
+    # Convert back to RGB
+    enhanced_rgb = cv2.cvtColor(
         sharpened,
         cv2.COLOR_BGR2RGB
     )
 
+    return enhanced_rgb
 
-# YOLO Detection
+
+# --------------------------------
+# YOLO DETECTION
+# --------------------------------
+
 def detect_debris(image):
 
     if image is None:
-        return None, None, pd.DataFrame(
-            columns=["Object", "Confidence"]
+        empty_table = pd.DataFrame(
+            columns=["Object Detected", "Confidence (%)"]
         )
 
+        return None, None, empty_table, "Please upload an image."
+
+    # Enhance uploaded image
     enhanced = enhance_image(image)
 
-    # Convert to BGR for YOLO
+    # Convert RGB to BGR for YOLO
     enhanced_bgr = cv2.cvtColor(
         enhanced,
         cv2.COLOR_RGB2BGR
     )
 
+    # Run YOLO prediction
     results = model.predict(
         source=enhanced_bgr,
         conf=0.25,
         verbose=False
     )
 
+    result = results[0]
+
+    # YOLO plot returns BGR
     detection_image = cv2.cvtColor(
-        results[0].plot(),
+        result.plot(),
         cv2.COLOR_BGR2RGB
     )
 
     detections = []
 
-    for box in results[0].boxes:
+    for box in result.boxes:
 
-        cls = int(box.cls[0])
+        class_id = int(box.cls[0])
         confidence = float(box.conf[0])
 
-        detections.append([
-            model.names[cls],
-            f"{confidence * 100:.2f}%"
-        ])
-
-    if not detections:
-        detections.append([
-            "No debris detected above threshold",
-            "N/A"
-        ])
+        detections.append({
+            "Object Detected": model.names[class_id],
+            "Confidence (%)": round(confidence * 100, 2)
+        })
 
     detection_df = pd.DataFrame(
         detections,
-        columns=["Object", "Confidence"]
+        columns=["Object Detected", "Confidence (%)"]
     )
 
-    return enhanced, detection_image, detection_df
+    # Detection status
+    if len(detections) > 0:
+
+        status = (
+            f"Debris Detected: "
+            f"{len(detections)} object(s) found."
+        )
+
+    else:
+
+        status = (
+            "No debris detected above the "
+            "25% confidence threshold."
+        )
+
+    return enhanced, detection_image, detection_df, status
 
 
-# Web Interface
+# --------------------------------
+# WEB INTERFACE
+# --------------------------------
+
 with gr.Blocks(
     theme=gr.themes.Soft(),
     title="Underwater Debris Detection System"
 ) as demo:
 
-    # Landing Page
+    # LANDING PAGE
     with gr.Column(visible=True) as landing:
 
         gr.Markdown("""
         # 🌊 Underwater Debris Detection System
 
-        ### CLAHE + Unsharp Masking + YOLOv8n
+        ### Underwater Image Debris Detection Enhancement Using Machine Learning
 
         Welcome to the underwater debris detection platform.
 
-        Upload an underwater image to detect plastic
-        pollution and other marine debris.
+        This system uses:
+
+        - CLAHE Image Enhancement
+        - Unsharp Masking
+        - YOLOv8n Object Detection
+        - Confidence Analysis
+
+        Upload an underwater image to identify potential
+        plastic pollution and other debris.
         """)
 
         start_btn = gr.Button(
@@ -135,15 +181,19 @@ with gr.Blocks(
             size="lg"
         )
 
-    # Main Application
+    # MAIN APPLICATION
     with gr.Column(visible=False) as app:
 
-        gr.Markdown("## Upload Underwater Image")
+        gr.Markdown("""
+        # Underwater Debris Detection
+
+        Upload an underwater image to begin.
+        """)
 
         image_input = gr.Image(
             sources=["upload"],
             type="numpy",
-            label="Upload Image"
+            label="Upload Underwater Image"
         )
 
         detect_btn = gr.Button(
@@ -151,31 +201,46 @@ with gr.Blocks(
             variant="primary"
         )
 
+        gr.Markdown("## Image Enhancement Results")
+
         with gr.Row():
 
             enhanced_output = gr.Image(
-                label="CLAHE + Unsharp Enhanced"
+                label="CLAHE + Unsharp Enhanced Image"
             )
 
             detection_output = gr.Image(
                 label="YOLOv8n Detection Result"
             )
 
+        gr.Markdown("## Detection Status")
+
+        status_output = gr.Textbox(
+            label="Detection Status",
+            interactive=False
+        )
+
+        gr.Markdown("## Detection Report")
+
         output_table = gr.Dataframe(
-            label="Detection Report"
+            label="Detected Underwater Objects",
+            interactive=False
         )
 
         detect_btn.click(
-            detect_debris,
+            fn=detect_debris,
             inputs=image_input,
             outputs=[
                 enhanced_output,
                 detection_output,
-                output_table
+                output_table,
+                status_output
             ]
         )
 
-    # Page Navigation
+        back_btn = gr.Button("Back to Home")
+
+    # PAGE NAVIGATION
     start_btn.click(
         lambda: (
             gr.update(visible=False),
@@ -184,12 +249,22 @@ with gr.Blocks(
         outputs=[landing, app]
     )
 
+    back_btn.click(
+        lambda: (
+            gr.update(visible=True),
+            gr.update(visible=False)
+        ),
+        outputs=[landing, app]
+    )
 
-import os
+
+# --------------------------------
+# RUN WEBSITE
+# --------------------------------
 
 if __name__ == "__main__":
     demo.launch(
-        server_name="0.0.0.0",
-        server_port=int(os.environ.get("PORT", 7860)),
+        server_name="127.0.0.1",
+        server_port=7860,
         share=False
     )
