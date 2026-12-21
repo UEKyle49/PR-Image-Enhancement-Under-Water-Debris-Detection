@@ -8,3 +8,6 @@ In order to run the file, you need to have the necessary libraries in order to r
 3. opencv-python-headless
 4. pandas
 5. numpy
+
+# How to run the website? 
+In order to run the website locally, ensure to have "best.pt" and "app.py" be in the same folder for this to function. 
