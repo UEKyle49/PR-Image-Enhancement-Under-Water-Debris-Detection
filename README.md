@@ -2,7 +2,7 @@
 
 A machine learning-based underwater debris detection system integrating CNN-based pattern recognition using YOLOv8n, CLAHE, and Unsharp Masking to enhance underwater images and identify marine pollution.
 
-The project aims to improve underwater image visibility and support automated marine debris detection through image enhancement and deep learning.
+The project aims to improve underwater image visibility and support automated marine debris detection through image enhancement and machine learning through its pattern recognition basis. 
 
 ## 1. Project Overview
 
