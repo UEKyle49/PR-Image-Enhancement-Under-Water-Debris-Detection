@@ -1,6 +1,10 @@
+import os
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+
 import gradio as gr
 from ultralytics import YOLO
-import pandas as pd
 import cv2
 from pathlib import Path
 
@@ -12,6 +16,32 @@ BASE_DIR = Path(__file__).resolve().parent
 
 model = YOLO(str(BASE_DIR / "best.pt"))
 
+
+# --------------------------------
+# RESIZE IMAGE 
+# --------------------------------
+
+def resize_image(image, max_size=1024):
+
+    height, width = image.shape[:2]
+
+    scale = min(
+        max_size / max(height, width),
+        1.0
+    )
+
+    if scale < 1.0:
+
+        new_width = max(1, int(width * scale))
+        new_height = max(1, int(height * scale))
+
+        image = cv2.resize(
+            image,
+            (new_width, new_height),
+            interpolation=cv2.INTER_AREA
+        )
+
+    return image
 
 # --------------------------------
 # IMAGE ENHANCEMENT
@@ -79,14 +109,17 @@ def enhance_image(image):
 
 def detect_debris(image):
 
+    # Check if image is uploaded
     if image is None:
-        empty_table = pd.DataFrame(
-            columns=["Object Detected", "Confidence (%)"]
-        )
+        return None, None, [], "Please upload an image."
 
-        return None, None, empty_table, "Please upload an image."
+    # Resize uploaded image
+    image = resize_image(
+        image,
+        max_size=1024
+    )
 
-    # Enhance uploaded image
+    # Apply CLAHE + Unsharp Masking
     enhanced = enhance_image(image)
 
     # Convert RGB to BGR for YOLO
@@ -99,17 +132,20 @@ def detect_debris(image):
     results = model.predict(
         source=enhanced_bgr,
         conf=0.25,
+        imgsz=416,
+        device="cpu",
         verbose=False
     )
 
     result = results[0]
 
-    # YOLO plot returns BGR
+    # Convert detection result to RGB
     detection_image = cv2.cvtColor(
         result.plot(),
         cv2.COLOR_BGR2RGB
     )
 
+    # Store detected objects
     detections = []
 
     for box in result.boxes:
@@ -117,15 +153,10 @@ def detect_debris(image):
         class_id = int(box.cls[0])
         confidence = float(box.conf[0])
 
-        detections.append({
-            "Object Detected": model.names[class_id],
-            "Confidence (%)": round(confidence * 100, 2)
-        })
-
-    detection_df = pd.DataFrame(
-        detections,
-        columns=["Object Detected", "Confidence (%)"]
-    )
+        detections.append([
+            model.names[class_id],
+            round(confidence * 100, 2)
+        ])
 
     # Detection status
     if len(detections) > 0:
@@ -142,8 +173,12 @@ def detect_debris(image):
             "25% confidence threshold."
         )
 
-    return enhanced, detection_image, detection_df, status
-
+    return (
+        enhanced,
+        detection_image,
+        detections,
+        status
+    )
 
 # --------------------------------
 # WEB INTERFACE
@@ -223,6 +258,11 @@ with gr.Blocks(
         gr.Markdown("## Detection Report")
 
         output_table = gr.Dataframe(
+            headers=[
+                "Object Detected",
+                "Confidence (%)"
+            ],
+            datatype=["str", "number"],
             label="Detected Underwater Objects",
             interactive=False
         )
@@ -232,10 +272,11 @@ with gr.Blocks(
             inputs=image_input,
             outputs=[
                 enhanced_output,
-                detection_output,
-                output_table,
-                status_output
-            ]
+            detection_output,
+            output_table,
+            status_output
+            ],
+            concurrency_limit=1
         )
 
         back_btn = gr.Button("Back to Home")
@@ -259,13 +300,27 @@ with gr.Blocks(
 
 
 # --------------------------------
-# RUN WEBSITE
+# RUN WEBSITE LOCALLY OR ON RENDER
 # --------------------------------
 
-import os
 if __name__ == "__main__":
-    demo.launch(
-        server_name="0.0.0.0",
-        server_port=int(os.environ.get("PORT", 7860)),
-        share=False
-    )
+
+    if os.environ.get("RENDER") == "true":
+
+        # Running on Render
+        demo.launch(
+            server_name="0.0.0.0",
+            server_port=int(os.environ.get("PORT", 10000)),
+            share=False,
+            inbrowser=False
+        )
+
+    else:
+
+        # Running locally in VS Code
+        demo.launch(
+            server_name="127.0.0.1",
+            server_port=8080,
+            share=False,
+            inbrowser=True
+        )
