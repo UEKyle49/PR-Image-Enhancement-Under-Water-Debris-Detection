@@ -1,4 +1,4 @@
-# Underwater Image Debris Detection Enhancement Using Machine Learning
+# Underwater Image Debris Detection Enhancement Using Pattern Recognition Techniques
 
 A machine learning-based underwater debris detection system integrating CNN-based pattern recognition using YOLOv8n, CLAHE, and Unsharp Masking to enhance underwater images and identify marine pollution.
 
