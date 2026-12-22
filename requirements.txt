@@ -1,5 +1,4 @@
 ultralytics
 gradio
 opencv-python-headless
-pandas
 numpy
